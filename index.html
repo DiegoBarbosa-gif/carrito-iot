@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Control IoT MQTT - GitHub Pages</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; text-align: center; background: #121212; color: #fff; margin: 0; padding: 15px; }
+    .card { background: #1e1e1e; border-radius: 12px; padding: 15px; margin: 10px auto; max-width: 360px; }
+    .dato { font-size: 18px; font-weight: bold; color: #4fc3f7; }
+    button { width: 92px; height: 56px; font-size: 15px; margin: 6px; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; }
+    button:active { transform: scale(0.95); }
+    .auto-on { background: #2e7d32; color: white; width: 280px; }
+    .auto-off { background: #c62828; color: white; width: 280px; }
+    .dir { background: #0288d1; color: white; }
+    .stop { background: #ef6c00; color: white; }
+  </style>
+</head>
+<body>
+  <h2>Carrito IoT (MQTT + GitHub)</h2>
+  <div class="card">
+    <p>Red IoT: <span id="conn" class="dato" style="color:#ffb74d">Conectando...</span></p>
+    <p>Estado: <span id="est" class="dato">--</span></p>
+    <p>Frente: <span id="dist" class="dato">--</span> cm | IR Izq: <span id="ir" class="dato">--</span></p>
+    <button class="auto-on" onclick="enviar('auto')">INICIAR AUTÓNOMO</button>
+    <button class="auto-off" onclick="enviar('stop')">DETENER TODO</button>
+  </div>
+  <div class="card">
+    <h3>Control Manual</h3>
+    <div><button class="dir" onclick="enviar('fwd')">Adelante</button></div>
+    <div>
+      <button class="dir" onclick="enviar('left')">Izquierda</button>
+      <button class="stop" onclick="enviar('stop')">PARE</button>
+      <button class="dir" onclick="enviar('right')">Derecha</button>
+    </div>
+    <div><button class="dir" onclick="enviar('back')">Atrás</button></div>
+  </div>
+
+  <script>
+    const client = mqtt.connect('wss://broker.emqx.io:8084/mqtt');
+    const topicCmd = 'carrito_iot_unicos/cmd';
+    const topicStatus = 'carrito_iot_unicos/status';
+
+    client.on('connect', () => {
+      document.getElementById('conn').innerText = 'Conectado al Broker IoT';
+      document.getElementById('conn').style.color = '#81c784';
+      client.subscribe(topicStatus);
+    });
+
+    client.on('message', (topic, message) => {
+      const p = message.toString().split('|');
+      if (p.length === 3) {
+        document.getElementById('est').innerText = p[0];
+        document.getElementById('dist').innerText = p[1];
+        document.getElementById('ir').innerText = p[2];
+      }
+    });
+
+    function enviar(orden) {
+      client.publish(topicCmd, orden);
+    }
+  </script>
+</body>
+</html>
