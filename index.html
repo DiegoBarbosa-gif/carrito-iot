@@ -39,8 +39,8 @@
 
   <script>
     const client = mqtt.connect('wss://broker.emqx.io:8084/mqtt');
-    const topicCmd = 'carrito_iot_unicos/cmd';
-    const topicStatus = 'carrito_iot_unicos/status';
+    const topicCmd = 'carrito_diego/cmd';
+    const topicStatus = 'carrito_diego/status';
 
     client.on('connect', () => {
       document.getElementById('conn').innerText = 'Conectado al Broker IoT';
