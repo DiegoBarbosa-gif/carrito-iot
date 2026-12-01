@@ -3,28 +3,30 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-  <title>Radar IoT - Carrito Diego</title>
+  <title>Radar Bajo Demanda - Carrito Diego</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
     body { font-family: Arial, sans-serif; text-align: center; background: #0d1117; color: #fff; margin: 0; padding: 10px; user-select: none; }
     .card { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 12px; margin: 8px auto; max-width: 380px; }
     .dato { font-size: 16px; font-weight: bold; color: #58a6ff; }
-    canvas { background: #090d12; border-radius: 10px; border: 1px solid #238636; width: 100%; max-width: 340px; height: 195px; display: block; margin: 0 auto; }
+    canvas { background: #090d12; border-radius: 10px; border: 1px solid #238636; width: 100%; max-width: 340px; height: 190px; display: block; margin: 0 auto; }
     button { width: 95px; height: 56px; font-size: 15px; margin: 5px; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; touch-action: manipulation; }
     button:active { transform: scale(0.94); opacity: 0.85; }
-    .auto-on { background: #238636; color: white; width: 145px; height: 44px; font-size: 13px; }
-    .auto-off { background: #da3633; color: white; width: 145px; height: 44px; font-size: 13px; }
+    .btn-scan { background: #8957e5; color: white; width: 300px; height: 46px; font-size: 15px; margin-top: 8px; }
+    .auto-on { background: #238636; color: white; width: 145px; height: 40px; font-size: 13px; }
+    .auto-off { background: #da3633; color: white; width: 145px; height: 40px; font-size: 13px; }
     .dir { background: #1f6feb; color: white; }
     .stop { background: #d29922; color: #000; }
     .leyenda { font-size: 12px; color: #8b949e; margin-top: 6px; }
   </style>
 </head>
 <body>
-  <h3 style="margin:6px 0;">Radar IoT - Navegación a Ciegas</h3>
+  <h3 style="margin:6px 0;">Carrito IoT - Radar por Botón</h3>
 
   <div class="card">
-    <canvas id="radar" width="340" height="195"></canvas>
-    <div class="leyenda">🔴 Hoja/Pared (&lt; 60 cm) &nbsp;|&nbsp; 🟢 Hueco Libre &nbsp;|&nbsp; Arcos: 20, 40, 60 cm</div>
+    <canvas id="radar" width="340" height="190"></canvas>
+    <div class="leyenda">🔴 Hoja/Pared &nbsp;|&nbsp; 🟢 Hueco Libre &nbsp;|&nbsp; Arcos: 20, 40, 60 cm</div>
+    <button class="btn-scan" onclick="enviar('scan')">📡 ESCANEAR RADAR AHORA</button>
     <p style="margin:8px 0 4px;">
       Red: <span id="conn" class="dato" style="color:#d29922">Conectando...</span> |
       IR Izq: <span id="ir" class="dato">--</span>
@@ -37,7 +39,6 @@
   </div>
 
   <div class="card">
-    <div style="font-size:13px; color:#8b949e; margin-bottom:4px;">Mantén presionado para avanzar/girar (suelta para frenar)</div>
     <div>
       <button class="dir" onpointerdown="enviar('fwd')" onpointerup="enviar('stop')" onpointerleave="enviar('stop')">▲<br>Adelante</button>
     </div>
@@ -57,9 +58,7 @@
     const topicStatus = 'carrito_diego/status';
     const topicRadar = 'carrito_diego/radar';
 
-    // Memoria de lecturas del radar por ángulo (-60° a +60°)
-    const puntosRadar = {};
-    let anguloActualHaz = 0;
+    let ultimoEscaneo = [];
 
     client.on('connect', () => {
       document.getElementById('conn').innerText = 'En línea';
@@ -79,13 +78,12 @@
           irEl.style.color = (p[2] === 'OBSTÁCULO') ? '#f85149' : '#3fb950';
         }
       } else if (topic === topicRadar) {
-        const p = txt.split('|');
-        if (p.length === 2) {
-          const ang = parseFloat(p[0]);
-          const dist = parseFloat(p[1]);
-          anguloActualHaz = ang;
-          puntosRadar[ang] = { dist: dist, t: Date.now() };
-        }
+        // Recibe todo el barrido completo de una vez: "ang:dist,ang:dist,..."
+        ultimoEscaneo = txt.split(',').map(par => {
+          const [a, d] = par.split(':');
+          return { ang: parseFloat(a), dist: parseFloat(d) };
+        });
+        dibujarRadar();
       }
     });
 
@@ -93,18 +91,16 @@
       client.publish(topicCmd, orden);
     }
 
-    // Dibujo continuo del radar a 30 FPS
     const canvas = document.getElementById('radar');
     const ctx = canvas.getContext('2d');
     const cx = canvas.width / 2;
     const cy = canvas.height - 12;
-    const maxCm = 65; // Escala máxima visible: 65 cm (ideal para filas de hojas)
-    const maxRadio = 170;
+    const maxCm = 65;
+    const maxRadio = 165;
 
     function dibujarRadar() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      // Arcos de distancia (20 cm, 40 cm, 60 cm)
       ctx.strokeStyle = '#1f3a2e';
       ctx.lineWidth = 1;
       [20, 40, 60].forEach(cm => {
@@ -117,7 +113,6 @@
         ctx.fillText(cm + 'cm', cx + 4, cy - r + 10);
       });
 
-      // Líneas guía de ángulo (-45°, 0° frente, +45°)
       [-45, 0, 45].forEach(deg => {
         const rad = (deg - 90) * Math.PI / 180;
         ctx.beginPath();
@@ -126,22 +121,10 @@
         ctx.stroke();
       });
 
-      // Haz verde del servo apuntando en tiempo real
-      const radHaz = (-anguloActualHaz - 90) * Math.PI / 180;
-      ctx.strokeStyle = 'rgba(63, 185, 80, 0.7)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + Math.cos(radHaz) * maxRadio, cy + Math.sin(radHaz) * maxRadio);
-      ctx.stroke();
-
-      // Puntos detectados (Hojas en rojo, huecos despejados)
-      const ahora = Date.now();
-      for (const angStr in puntosRadar) {
-        const item = puntosRadar[angStr];
-        if (ahora - item.t > 2800) continue; // Borra lecturas viejas (>2.8s)
-        const ang = parseFloat(angStr);
-        const rad = (-ang - 90) * Math.PI / 180;
+      // Dibuja la foto fija del último escaneo (no desaparece hasta que vuelvas a escanear)
+      ultimoEscaneo.forEach(item => {
+        if (isNaN(item.ang) || isNaN(item.dist)) return;
+        const rad = (-item.ang - 90) * Math.PI / 180;
 
         if (item.dist < maxCm) {
           const r = (item.dist / maxCm) * maxRadio;
@@ -149,24 +132,20 @@
           const y = cy + Math.sin(rad) * r;
           ctx.fillStyle = item.dist < 22 ? '#ff3b30' : '#ff9500';
           ctx.beginPath();
-          ctx.arc(x, y, 5, 0, 2 * Math.PI);
+          ctx.arc(x, y, 6, 0, 2 * Math.PI);
           ctx.fill();
         } else {
-          // Marca verde en el borde indicando hueco libre en ese ángulo
           const x = cx + Math.cos(rad) * (maxRadio - 6);
           const y = cy + Math.sin(rad) * (maxRadio - 6);
           ctx.fillStyle = '#3fb950';
           ctx.beginPath();
-          ctx.arc(x, y, 3, 0, 2 * Math.PI);
+          ctx.arc(x, y, 4, 0, 2 * Math.PI);
           ctx.fill();
         }
-      }
+      });
 
-      // Representación del carrito abajo al centro
       ctx.fillStyle = '#58a6ff';
       ctx.fillRect(cx - 12, cy - 6, 24, 10);
-
-      requestAnimationFrame(dibujarRadar);
     }
     dibujarRadar();
   </script>
